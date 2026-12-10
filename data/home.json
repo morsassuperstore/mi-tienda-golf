@@ -61,8 +61,8 @@
       "subtitle": "Raquetas, pelotas y grips para mantener al tope tu juego! ",
       "image_desktop": "assets/card-tenis.jpg",
       "title": "EL  <br><span class=\"gold\">DEPORTE</span> REY DE RAQUETA",
-      "btn_primary_link": "tienda.html?sport=tennis",
-      "link": "tienda.html?sport=tennis",
+      "btn_primary_link": "tienda.html?sport=tenis",
+      "link": "tienda.html?sport=tenis",
       "btn_secondary_text": ""
     },
     {
@@ -87,8 +87,8 @@
       "subtitle": "Ropa deportiva New Balance para damas y caballeros ",
       "image_desktop": "assets/img_5655.jpg",
       "title": "New Balance ",
-      "btn_primary_link": "tienda.html",
-      "link": "tienda.html",
+      "btn_primary_link": "tienda.html?cat=ropa",
+      "link": "tienda.html?cat=ropa",
       "btn_secondary_text": ""
     }
   ],

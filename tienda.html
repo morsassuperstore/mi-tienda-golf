@@ -2318,7 +2318,17 @@ let cartCount = 0;
 let cartTotal = 0;
 const FREE_SHIPPING = 100;
 let activeFilters = { sports: [], cats: [], genders: [], brands: [], sizes: [], search: '', priceMin: 0, priceMax: Infinity };
+let activeSubFilter = '';
 let currentProduct = null;
+
+function normalizeText(str) {
+  return (str || '')
+    .toString()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 // ─── RENDER CARDS ───
 function renderProducts(list) {
@@ -2388,7 +2398,8 @@ function sortProducts(val) {
 }
 
 function filterProducts() {
-  const searchVal = document.getElementById('searchInput').value.toLowerCase();
+  const searchRaw = document.getElementById('searchInput').value;
+  const searchTokens = normalizeText(searchRaw).split(/\s+/).filter(Boolean);
   const priceMin = parseFloat(document.getElementById('priceMin').value) || 0;
   const priceMax = parseFloat(document.getElementById('priceMax').value) || Infinity;
 
@@ -2397,15 +2408,27 @@ function filterProducts() {
   const genderChecks = [...document.querySelectorAll('[id^="f-gen-"]')].filter(c=>c.checked).map(c=>c.value);
   const brandChecks = [...document.querySelectorAll('[id^="f-br-"]')].filter(c=>c.checked).map(c=>c.value);
   const sizeChecks = [...document.querySelectorAll('.size-pill.active')].map(s=>s.textContent);
+  const subNorm = normalizeText(activeSubFilter);
 
   let filtered = products.filter(p => {
     if (sportChecks.length && !sportChecks.includes(p.sport)) return false;
-    if (catChecks.length && !catChecks.includes(p.cat)) return false;
+    if (catChecks.length) {
+      const productCats = Array.isArray(p.cats) ? p.cats : [p.cat];
+      if (!catChecks.some(c => productCats.includes(c))) return false;
+    }
+    if (subNorm) {
+      const productCats = Array.isArray(p.cats) ? p.cats : [p.cat];
+      const matchesSub = productCats.some(c => normalizeText(c).includes(subNorm)) || (p.searchIndex && p.searchIndex.includes(subNorm));
+      if (!matchesSub) return false;
+    }
     if (genderChecks.length && !genderChecks.includes(p.gender)) return false;
     if (brandChecks.length && !brandChecks.includes(p.brand)) return false;
     if (sizeChecks.length && !sizeChecks.some(s => p.sizes.includes(s))) return false;
     if (p.price < priceMin || p.price > priceMax) return false;
-    if (searchVal && !p.name.toLowerCase().includes(searchVal) && !p.brand.toLowerCase().includes(searchVal)) return false;
+    if (searchTokens.length) {
+      const haystack = p.searchIndex || normalizeText(`${p.name} ${p.brand}`);
+      if (!searchTokens.every(token => haystack.includes(token))) return false;
+    }
     return true;
   });
 
@@ -2433,6 +2456,9 @@ function updateActiveFilterTags(sports, cats, genders, brands, sizes) {
   const container = document.getElementById('activeFilters');
   container.innerHTML = '';
   const all = [...sports, ...cats, ...genders, ...brands, ...sizes];
+  if (activeSubFilter && !all.includes(activeSubFilter)) {
+    all.push(activeSubFilter);
+  }
   all.forEach(f => {
     const tag = document.createElement('span');
     tag.className = 'active-filter-tag';
@@ -2443,6 +2469,7 @@ function updateActiveFilterTags(sports, cats, genders, brands, sizes) {
 }
 
 function removeFilter(val) {
+  if (val === activeSubFilter) activeSubFilter = '';
   const checkboxes = document.querySelectorAll('input[type="checkbox"]');
   checkboxes.forEach(cb => { if (cb.value === val) cb.checked = false; });
   const pills = document.querySelectorAll('.size-pill');
@@ -2451,6 +2478,7 @@ function removeFilter(val) {
 }
 
 function clearAllFilters() {
+  activeSubFilter = '';
   document.querySelectorAll('input[type="checkbox"]').forEach(cb => cb.checked = false);
   document.querySelectorAll('.size-pill').forEach(p => p.classList.remove('active'));
   document.getElementById('priceMin').value = '';
@@ -3209,10 +3237,11 @@ function showToast(msg, isError = false) {
 // Init — read URL params and pre-apply filters
 (function() {
   const params = new URLSearchParams(window.location.search);
-  const sport = params.get('sport');
-  const cat = params.get('cat');
-  const gender = params.get('gender');
-  const sub = params.get('sub');
+  const rawSport = (params.get('sport') || '').toLowerCase();
+  const sport = rawSport === 'tennis' ? 'tenis' : (rawSport || null);
+  const cat = params.get('cat') ? params.get('cat').toLowerCase() : null;
+  const gender = params.get('gender') ? params.get('gender').toLowerCase() : null;
+  const sub = params.get('sub') ? params.get('sub').toLowerCase() : null;
   const searchParam = params.get('search');
 
   // Los parámetros se aplicarán dinámicamente luego de cargar los productos.
@@ -3332,25 +3361,32 @@ function showToast(msg, isError = false) {
         foundGender = 'ninos';
       }
 
-      // Extract Category
+      // Extract Category (support multiple valid categories per product)
+      const ignoredCatSlugs = new Set([
+        'sin-categorizar', 'tenis', 'tennis', 'padel', 'golf',
+        'caballeros', 'damas', 'mujer', 'hombre', 'ladies', 'ninos', 'junior', 'kids', 'men'
+      ]);
       let foundCatSlug = 'accesorios';
-      let foundCatName = 'Accesorios';
+      let foundCatSlugs = [];
       if (p.categories && p.categories.length > 0) {
-        const validCats = p.categories.filter(c => 
-          c.slug !== 'sin-categorizar' && 
-          c.slug !== 'tenis' && 
-          c.slug !== 'tennis' && 
-          c.slug !== 'padel' && 
-          c.slug !== 'golf'
-        );
+        const validCats = p.categories.filter(c => !ignoredCatSlugs.has((c.slug || '').toLowerCase()));
         if (validCats.length > 0) {
-          foundCatSlug = validCats[0].slug;
-          foundCatName = validCats[0].name;
+          foundCatSlug = validCats[0].slug.toLowerCase();
+          validCats.forEach(vc => {
+            const slug = (vc.slug || '').toLowerCase();
+            if (slug) {
+              foundCatSlugs.push(slug);
+              allCatsMap.set(slug, vc.name);
+            }
+          });
         }
+      }
+      if (foundCatSlugs.length === 0) {
+        foundCatSlugs = ['accesorios'];
+        allCatsMap.set('accesorios', 'Accesorios');
       }
 
       allSports.add(foundSport);
-      allCatsMap.set(foundCatSlug, foundCatName);
       allGenders.add(foundGender);
       allBrands.add(foundBrand);
 
@@ -3369,6 +3405,17 @@ function showToast(msg, isError = false) {
       
       pSizes.forEach(s => allSizes.add(s));
 
+      const plainDesc = p.short_description?.replace(/(<([^>]+)>)/gi, "") || '';
+      const searchIndex = normalizeText([
+        decodedName,
+        foundBrand,
+        p.sku || '',
+        foundSport,
+        foundCatSlug,
+        foundCatSlugs.join(' '),
+        plainDesc
+      ].join(' '));
+
       products.push({
         _originalIndex: products.length,
         id: p.id,
@@ -3377,7 +3424,9 @@ function showToast(msg, isError = false) {
         brand: foundBrand,
         sport: foundSport,
         cat: foundCatSlug,
+        cats: foundCatSlugs,
         gender: foundGender,
+        searchIndex: searchIndex,
         price: (parseFloat(p.prices?.price || 0) / Math.pow(10, p.prices?.currency_minor_unit || 2)).toFixed(2),
         oldPrice: p.on_sale ? (parseFloat(p.prices?.regular_price || 0) / Math.pow(10, p.prices?.currency_minor_unit || 2)).toFixed(2) : null,
         colors: pColors,
@@ -3389,7 +3438,7 @@ function showToast(msg, isError = false) {
         img2Srcset: p.images?.[1]?.srcset || '',
         originalImg: p.images?.[0]?.src || 'https://via.placeholder.com/400',
         allImages: p.images || [],
-        desc: p.short_description?.replace(/(<([^>]+)>)/gi, "") || '',
+        desc: plainDesc,
         fullDesc: p.description || p.short_description || '',
         variations: p.variations || []
       });
@@ -3412,7 +3461,7 @@ function showToast(msg, isError = false) {
       items.sort((a, b) => a.label.localeCompare(b.label));
 
       items.forEach(({ val, label }) => {
-        const count = products.filter(p => p[propertyName] === val).length;
+        const count = products.filter(p => Array.isArray(p[propertyName]) ? p[propertyName].includes(val) : p[propertyName] === val).length;
         if (count === 0) return;
         const id = `f-${prefix}-${val.replace(/\\s+/g, '-').toLowerCase()}`;
         
@@ -3426,7 +3475,7 @@ function showToast(msg, isError = false) {
     };
 
     buildFilterOptions(allSports, 'filter-sport-body', 'sp', 'sport', { 'golf': 'Golf', 'padel': 'Pádel', 'tenis': 'Tenis' });
-    buildFilterOptions(allCatsMap, 'filter-cat-body', 'cat', 'cat', null);
+    buildFilterOptions(allCatsMap, 'filter-cat-body', 'cat', 'cats', null);
     buildFilterOptions(allGenders, 'filter-gender-body', 'gen', 'gender', { 'caballeros': 'Caballeros', 'damas': 'Damas', 'ninos': 'Niños' });
     buildFilterOptions(allBrands, 'filter-brand-body', 'br', 'brand', null);
 
@@ -3445,7 +3494,24 @@ function showToast(msg, isError = false) {
     }
     if (cat) {
       const el = document.getElementById(`f-cat-${cat}`);
-      if (el) el.checked = true;
+      if (el) {
+        el.checked = true;
+      } else {
+        const matchingCats = [...document.querySelectorAll('[id^="f-cat-"]')].filter(c => c.value.includes(cat));
+        if (matchingCats.length > 0) {
+          matchingCats.forEach(c => { c.checked = true; });
+        } else {
+          activeSubFilter = cat;
+        }
+      }
+    }
+    if (sub) {
+      const subEl = document.getElementById(`f-cat-${sub}`);
+      if (subEl) {
+        subEl.checked = true;
+      } else {
+        activeSubFilter = sub;
+      }
     }
     if (gender) {
       const el = document.getElementById(`f-gen-${gender}`);
