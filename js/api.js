@@ -39,9 +39,31 @@ const API = {
         }
         
         try {
-            const response = await fetch(url);
-            if (!response.ok) throw new Error('Error al cargar productos');
-            const data = await response.json();
+            const firstResponse = await fetch(`${url}&page=1`);
+            if (!firstResponse.ok) throw new Error('Error al cargar productos');
+
+            const totalPages = parseInt(firstResponse.headers.get('X-WP-TotalPages') || '1', 10);
+            const firstPageData = await firstResponse.json();
+            let data = Array.isArray(firstPageData) ? firstPageData : [];
+
+            if (totalPages > 1) {
+                const pagePromises = [];
+                for (let p = 2; p <= totalPages; p++) {
+                    pagePromises.push(
+                        fetch(`${url}&page=${p}`).then(res => {
+                            if (!res.ok) throw new Error(`Error al cargar página ${p}`);
+                            return res.json();
+                        })
+                    );
+                }
+                const extraPages = await Promise.all(pagePromises);
+                extraPages.forEach(pageData => {
+                    if (Array.isArray(pageData)) {
+                        data = data.concat(pageData);
+                    }
+                });
+            }
+
             try {
                 if (Array.isArray(data) && data.length > 0) {
                     sessionStorage.setItem(cacheKey, JSON.stringify(data));
