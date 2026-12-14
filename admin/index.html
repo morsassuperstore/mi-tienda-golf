@@ -266,7 +266,7 @@
                 clearInterval(pollInterval);
             }
             
-            fetch(`https://dev.morsasgolf.com/api/check_auth.php?state=${authId}`)
+            fetch(`https://morsasgolf.com/api/check_auth.php?state=${authId}`)
                 .then(res => res.json())
                 .then(data => {
                     if (data.token) {

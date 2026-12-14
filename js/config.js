@@ -1,5 +1,5 @@
 const CONFIG = {
-    API_URL: 'https://admin-dev.morsasgolf.com/wp-json',
+    API_URL: 'https://admin.morsasgolf.com/wp-json',
     WC_STORE_API: '/wc/store/v1',
     MORSA_API: '/morsa/v1',
     CURRENCY_SYMBOL: 'Ref.',
