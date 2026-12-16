@@ -1869,7 +1869,7 @@
         <circle cx="11" cy="11" r="7"></circle>
         <line x1="16.5" y1="16.5" x2="22" y2="22"></line>
       </svg>
-      <input type="text" placeholder="Buscar productos..." id="searchInput" name="q" aria-label="Buscar productos" oninput="filterProducts()">
+      <input type="text" placeholder="Buscar productos..." id="searchInput" name="q" aria-label="Buscar productos" oninput="filterProducts()" onkeydown="if(event.key==='Enter'){event.preventDefault();if(typeof closeDetail==='function')closeDetail();filterProducts();document.getElementById('productsGrid')?.scrollIntoView({behavior:'smooth',block:'start'});}">
     </div>
 
     <a href="index.html" class="nav-back">← <span>Volver al Inicio</span></a>
@@ -3317,6 +3317,7 @@ function showToast(msg, isError = false) {
     };
 
     wcProducts.forEach(p => {
+      if (p.is_in_stock === false || p.is_purchasable === false) return;
       const decodedName = decodeHTML(p.name || '');
       const name = decodedName.toUpperCase();
       const desc = (p.short_description || p.description || '').toUpperCase();
